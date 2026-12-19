@@ -1,0 +1,284 @@
+name: Build & Publish PS4 Homebrew (psi32)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ps4:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install system dependencies & OpenOrbis PS4 Toolchain
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake clang lld llvm pkg-config libsdl2-dev libopenal-dev wget tar unzip
+          sudo mkdir -p /opt/OpenOrbis/PS4Toolchain
+          gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -p "toolchain-llvm-18.tar.gz" -D /tmp
+          sudo tar -xzf /tmp/toolchain-llvm-18.tar.gz -C /opt/OpenOrbis/PS4Toolchain
+          if [ -d "/opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain" ]; then
+            sudo mv /opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain/* /opt/OpenOrbis/PS4Toolchain/
+          fi
+
+      - name: Setup Rust Nightly & rust-src
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+
+      - name: Configure PS4 Rust target & Cargo config
+        run: |
+          mkdir -p .cargo
+          cat << 'EOF' > x86_64-scei-ps4.json
+          {
+            "llvm-target": "x86_64-scei-ps4",
+            "data-layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128",
+            "arch": "x86_64",
+            "target-endian": "little",
+            "target-pointer-width": "64",
+            "target-c-int-width": "32",
+            "os": "freebsd",
+            "executables": true,
+            "linker-flavor": "ld.lld",
+            "linker": "rust-lld",
+            "panic-strategy": "abort",
+            "disable-redzone": true,
+            "features": "+mmx,+sse,+sse2,+sse3,+ssse3,+sse4.1,+sse4.2,+avx,+popcnt"
+          }
+          EOF
+
+          cat << 'EOF' > .cargo/config.toml
+          [unstable]
+          build-std = ["std", "panic_abort"]
+          build-std-features = ["compiler-builtins-mem"]
+
+          [target.x86_64-scei-ps4]
+          linker = "rust-lld"
+          rustflags = [
+            "-C", "link-arg=-T/opt/OpenOrbis/PS4Toolchain/link.x",
+            "-C", "link-arg=-L/opt/OpenOrbis/PS4Toolchain/lib",
+            "-C", "link-arg=-lc",
+            "-C", "link-arg=-lkernel",
+            "-C", "link-arg=-lSceVideoOut",
+            "-C", "link-arg=-lScePad",
+            "-C", "link-arg=-lSceAudioOut"
+          ]
+          EOF
+
+      - name: Build psi32 ELF for PS4
+        env:
+          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+        run: |
+          cargo build --release --target x86_64-scei-ps4.json
+
+      - name: Convert ELF to eboot.bin & build PS4 PKG
+        env:
+          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+        run: |
+          mkdir -p pkg/sce_sys
+          $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
+            -in target/x86_64-scei-ps4/release/touchHLE \
+            -out pkg/eboot.bin \
+            --paid 0x3800000000000011
+
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_new pkg/sce_sys/param.sfo
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo APP_TYPE --type Integer --maxsize 4 --value 1
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value "01.00"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo ATTRIBUTE --type Integer --maxsize 4 --value 0
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo CATEGORY --type Utf8 --maxsize 4 --value "gd"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo CONTENT_ID --type Utf8 --maxsize 48 --value "IV0000-PSI320001_00-PSI32HOMEBREW000"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo SYSTEM_VER --type Integer --maxsize 4 --value 0
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "psi32"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo TITLE_ID --type Utf8 --maxsize 12 --value "PSI320001"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value "01.00"
+
+          cat << 'EOF' > pkg.gp4
+          <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+          <psproject fmt="gp4" version="1000">
+            <volume>
+              <volume_type>pkg_ps4_app</volume_type>
+              <volume_id>PS4VOLUME</volume_id>
+              <volume_ts>2026-12-19 00:00:00</volume_ts>
+              <package content_id="IV0000-PSI320001_00-PSI32HOMEBREW000" passcode="00000000000000000000000000000000" storage_type="digital50" app_type="full"/>
+              <chunk_info chunk_count="1" scenario_count="1">
+                <chunks>
+                  <chunk id="0" layer_no="0" label="Chunk #0"/>
+                </chunks>
+                <scenarios default_id="0">
+                  <scenario id="0" type="sp" initial_chunk_count="1" label="Scenario #0">0</scenario>
+                </scenarios>
+              </chunk_info>
+            </volume>
+            <files img_no="0">
+              <file targ_path="sce_sys/param.sfo" orig_path="pkg/sce_sys/param.sfo"/>
+              <file targ_path="eboot.bin" orig_path="pkg/eboot.bin"/>
+            </files>
+            <rootdir>
+              <dir targ_name="sce_sys"/>
+            </rootdir>
+          </psproject>
+          EOF
+
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core pkg_build pkg.gp4 .
+
+      - name: Publish PKG to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-nightly
+          name: psi32 PS4 Nightly Build
+          prerelease: true
+          files: |
+            *.pkg
+name: Build & Publish PS4 Homebrew (psi32)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ps4:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install system dependencies & OpenOrbis PS4 Toolchain
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake clang lld llvm pkg-config libsdl2-dev libopenal-dev wget tar unzip
+          sudo mkdir -p /opt/OpenOrbis/PS4Toolchain
+          gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -p "toolchain-llvm-18.tar.gz" -D /tmp
+          sudo tar -xzf /tmp/toolchain-llvm-18.tar.gz -C /opt/OpenOrbis/PS4Toolchain
+          if [ -d "/opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain" ]; then
+            sudo mv /opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain/* /opt/OpenOrbis/PS4Toolchain/
+          fi
+
+      - name: Setup Rust Nightly & rust-src
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+
+      - name: Configure PS4 Rust target & Cargo config
+        run: |
+          mkdir -p .cargo
+          cat << 'EOF' > x86_64-scei-ps4.json
+          {
+            "llvm-target": "x86_64-scei-ps4",
+            "data-layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128",
+            "arch": "x86_64",
+            "target-endian": "little",
+            "target-pointer-width": "64",
+            "target-c-int-width": "32",
+            "os": "freebsd",
+            "executables": true,
+            "linker-flavor": "ld.lld",
+            "linker": "rust-lld",
+            "panic-strategy": "abort",
+            "disable-redzone": true,
+            "features": "+mmx,+sse,+sse2,+sse3,+ssse3,+sse4.1,+sse4.2,+avx,+popcnt"
+          }
+          EOF
+
+          cat << 'EOF' > .cargo/config.toml
+          [unstable]
+          build-std = ["std", "panic_abort"]
+          build-std-features = ["compiler-builtins-mem"]
+
+          [target.x86_64-scei-ps4]
+          linker = "rust-lld"
+          rustflags = [
+            "-C", "link-arg=-T/opt/OpenOrbis/PS4Toolchain/link.x",
+            "-C", "link-arg=-L/opt/OpenOrbis/PS4Toolchain/lib",
+            "-C", "link-arg=-lc",
+            "-C", "link-arg=-lkernel",
+            "-C", "link-arg=-lSceVideoOut",
+            "-C", "link-arg=-lScePad",
+            "-C", "link-arg=-lSceAudioOut"
+          ]
+          EOF
+
+      - name: Build psi32 ELF for PS4
+        env:
+          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+        run: |
+          cargo build --release --target x86_64-scei-ps4.json
+
+      - name: Convert ELF to eboot.bin & build PS4 PKG
+        env:
+          OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+        run: |
+          mkdir -p pkg/sce_sys
+          $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
+            -in target/x86_64-scei-ps4/release/touchHLE \
+            -out pkg/eboot.bin \
+            --paid 0x3800000000000011
+
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_new pkg/sce_sys/param.sfo
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo APP_TYPE --type Integer --maxsize 4 --value 1
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value "01.00"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo ATTRIBUTE --type Integer --maxsize 4 --value 0
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo CATEGORY --type Utf8 --maxsize 4 --value "gd"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo CONTENT_ID --type Utf8 --maxsize 48 --value "IV0000-PSI320001_00-PSI32HOMEBREW000"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo SYSTEM_VER --type Integer --maxsize 4 --value 0
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "psi32"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo TITLE_ID --type Utf8 --maxsize 12 --value "PSI320001"
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value "01.00"
+
+          cat << 'EOF' > pkg.gp4
+          <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+          <psproject fmt="gp4" version="1000">
+            <volume>
+              <volume_type>pkg_ps4_app</volume_type>
+              <volume_id>PS4VOLUME</volume_id>
+              <volume_ts>2026-12-19 00:00:00</volume_ts>
+              <package content_id="IV0000-PSI320001_00-PSI32HOMEBREW000" passcode="00000000000000000000000000000000" storage_type="digital50" app_type="full"/>
+              <chunk_info chunk_count="1" scenario_count="1">
+                <chunks>
+                  <chunk id="0" layer_no="0" label="Chunk #0"/>
+                </chunks>
+                <scenarios default_id="0">
+                  <scenario id="0" type="sp" initial_chunk_count="1" label="Scenario #0">0</scenario>
+                </scenarios>
+              </chunk_info>
+            </volume>
+            <files img_no="0">
+              <file targ_path="sce_sys/param.sfo" orig_path="pkg/sce_sys/param.sfo"/>
+              <file targ_path="eboot.bin" orig_path="pkg/eboot.bin"/>
+            </files>
+            <rootdir>
+              <dir targ_name="sce_sys"/>
+            </rootdir>
+          </psproject>
+          EOF
+
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core pkg_build pkg.gp4 .
+
+      - name: Publish PKG to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-nightly
+          name: psi32 PS4 Nightly Build
+          prerelease: true
+          files: |
+            *.pkg
