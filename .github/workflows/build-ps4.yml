@@ -36,6 +36,17 @@ jobs:
             sudo mv /opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain/* /opt/OpenOrbis/PS4Toolchain/
           fi
 
+          # Create empty stub archives for FreeBSD system libraries not present on PS4
+          for lib in kvm memstat procstat devstat execinfo gcc_s; do
+            sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/lib${lib}.a
+          done
+          # Alias libstdc++ to OpenOrbis libc++ if present
+          if [ -f /opt/OpenOrbis/PS4Toolchain/lib/libc++.a ]; then
+            sudo cp /opt/OpenOrbis/PS4Toolchain/lib/libc++.a /opt/OpenOrbis/PS4Toolchain/lib/libstdc++.a
+          else
+            sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/libstdc++.a
+          fi
+
           CLANG_RES=$(clang -print-resource-dir)
           echo "CLANG_RES=$CLANG_RES" >> $GITHUB_ENV
 
@@ -92,6 +103,8 @@ jobs:
             "-C", "link-arg=-T/opt/OpenOrbis/PS4Toolchain/link.x",
             "-C", "link-arg=-L/opt/OpenOrbis/PS4Toolchain/lib",
             "-C", "link-arg=-lc",
+            "-C", "link-arg=-lc++",
+            "-C", "link-arg=-lc++abi",
             "-C", "link-arg=-lkernel",
             "-C", "link-arg=-lSceVideoOut",
             "-C", "link-arg=-lScePad",
@@ -110,7 +123,7 @@ jobs:
           CFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
           CXXFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -fexceptions -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
         run: |
-          cargo build -Zjson-target-spec --no-default-features --keep-going --release --target x86_64-scei-ps4.json
+          cargo build -Zjson-target-spec --no-default-features --features touchHLE_openal_soft_wrapper/static --keep-going --release --target x86_64-scei-ps4.json
 
       - name: Convert ELF to eboot.bin & build PS4 PKG
         env:
