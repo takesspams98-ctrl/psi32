@@ -36,13 +36,16 @@ jobs:
         with:
           components: rust-src
 
+      - name: Cache Cargo builds
+        uses: Swatinem/rust-cache@v2
+
       - name: Configure PS4 Rust target & Cargo config
         run: |
           mkdir -p .cargo
           cat << 'EOF' > x86_64-scei-ps4.json
           {
             "llvm-target": "x86_64-scei-ps4",
-            "data-layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128",
+            "data-layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
             "arch": "x86_64",
             "target-endian": "little",
             "target-pointer-width": 64,
@@ -78,8 +81,14 @@ jobs:
       - name: Build psi32 ELF for PS4
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+          CC_x86_64_scei_ps4: clang
+          CXX_x86_64_scei_ps4: clang++
+          AR_x86_64_scei_ps4: llvm-ar
+          CFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -isysroot /opt/OpenOrbis/PS4Toolchain -I/opt/OpenOrbis/PS4Toolchain/include -I/opt/OpenOrbis/PS4Toolchain/include/c++/v1"
+          CXXFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -isysroot /opt/OpenOrbis/PS4Toolchain -I/opt/OpenOrbis/PS4Toolchain/include -I/opt/OpenOrbis/PS4Toolchain/include/c++/v1"
         run: |
-          cargo build -Zjson-target-spec --release --target x86_64-scei-ps4.json
+          cargo build -Zjson-target-spec --keep-going --release --target x86_64-scei-ps4.json
 
       - name: Convert ELF to eboot.bin & build PS4 PKG
         env:
