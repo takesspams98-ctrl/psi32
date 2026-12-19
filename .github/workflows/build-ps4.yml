@@ -79,7 +79,7 @@ jobs:
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
         run: |
-          cargo build --release --target x86_64-scei-ps4.json
+          cargo build -Zjson-target-spec --release --target x86_64-scei-ps4.json
 
       - name: Convert ELF to eboot.bin & build PS4 PKG
         env:
