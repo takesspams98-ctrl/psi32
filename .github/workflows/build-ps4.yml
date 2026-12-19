@@ -1,4 +1,4 @@
-﻿name: Build & Publish PS4 Homebrew (psi32)
+name: Build & Publish PS4 Homebrew (psi32)
 
 on:
   push:
@@ -42,7 +42,7 @@ jobs:
           set(CMAKE_ASM_COMPILER /usr/bin/clang)
           set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
           set(CMAKE_C_FLAGS_INIT "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem \${CLANG_RES}/include")
-          set(CMAKE_CXX_FLAGS_INIT "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem \${CLANG_RES}/include")
+          set(CMAKE_CXX_FLAGS_INIT "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -fexceptions -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem \${CLANG_RES}/include")
           EOF
 
       - name: Setup Rust Nightly & rust-src
@@ -102,7 +102,7 @@ jobs:
           CXX_x86_64_scei_ps4: clang++
           AR_x86_64_scei_ps4: llvm-ar
           CFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
-          CXXFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
+          CXXFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -fexceptions -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
         run: |
           cargo build -Zjson-target-spec --keep-going --release --target x86_64-scei-ps4.json
 
