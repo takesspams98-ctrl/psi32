@@ -1,4 +1,4 @@
-name: Build & Publish PS4 Homebrew (psi32)
+﻿name: Build & Publish PS4 Homebrew (psi32)
 
 on:
   push:
