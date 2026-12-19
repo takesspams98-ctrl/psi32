@@ -50,6 +50,7 @@ jobs:
             "target-endian": "little",
             "target-pointer-width": 64,
             "target-c-int-width": 32,
+            "target-family": ["unix"],
             "os": "freebsd",
             "executables": true,
             "linker-flavor": "ld.lld",
@@ -82,6 +83,7 @@ jobs:
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+          CMAKE_TRY_COMPILE_TARGET_TYPE: "STATIC_LIBRARY"
           CC_x86_64_scei_ps4: clang
           CXX_x86_64_scei_ps4: clang++
           AR_x86_64_scei_ps4: llvm-ar
