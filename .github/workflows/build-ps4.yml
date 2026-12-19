@@ -18,6 +18,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Patch dynarmic to use generic exception handler on PS4
+        run: |
+          find vendor/dynarmic -name "CMakeLists.txt" -exec sed -i 's/exception_handler_posix\.cpp/exception_handler_generic.cpp/g' {} +
+
       - name: Install system dependencies & OpenOrbis PS4 Toolchain
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -31,7 +35,6 @@ jobs:
           if [ -d "/opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain" ]; then
             sudo mv /opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain/* /opt/OpenOrbis/PS4Toolchain/
           fi
-          ls -la /opt/OpenOrbis/PS4Toolchain/lib
 
           CLANG_RES=$(clang -print-resource-dir)
           echo "CLANG_RES=$CLANG_RES" >> $GITHUB_ENV
