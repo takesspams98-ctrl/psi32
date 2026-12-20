@@ -22,7 +22,7 @@ jobs:
           s = s.replace("sa.sa_sigaction = &SigHandler::SigAction;", "sa.sa_handler = (void(*)(int))&SigHandler::SigAction;")
           s = s.replace("retry_sa->sa_sigaction(sig, info, raw_context);", "((void(*)(int,siginfo_t*,void*))retry_sa->sa_handler)(sig, info, raw_context);")
           s = s.replace("defined(__FreeBSD__)", "defined(__FreeBSD__) || defined(__PS4__)")
-          open(p, "w").write(s)
+          open(p, "w").write(open("vendor/dynarmic/src/dynarmic/backend/exception_handler_generic.cpp").read())
           '
 
       - name: Install system dependencies & OpenOrbis PS4 Toolchain
@@ -209,4 +209,5 @@ jobs:
           prerelease: true
           files: |
             *.pkg
+
 
