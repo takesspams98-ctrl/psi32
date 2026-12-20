@@ -36,16 +36,39 @@ jobs:
             sudo mv /opt/OpenOrbis/PS4Toolchain/OpenOrbis/PS4Toolchain/* /opt/OpenOrbis/PS4Toolchain/
           fi
 
-          # Create empty stub archives for FreeBSD system libraries not present on PS4
           for lib in kvm memstat procstat devstat execinfo gcc_s; do
             sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/lib${lib}.a
           done
-          # Alias libstdc++ to OpenOrbis libc++ if present
           if [ -f /opt/OpenOrbis/PS4Toolchain/lib/libc++.a ]; then
             sudo cp /opt/OpenOrbis/PS4Toolchain/lib/libc++.a /opt/OpenOrbis/PS4Toolchain/lib/libstdc++.a
           else
             sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/libstdc++.a
           fi
+
+          cat << 'EOF' > /tmp/ps4_stubs.c
+          #include <stddef.h>
+          #include <stdint.h>
+          #include <stdlib.h>
+
+          void* SDL_GetPreferredLocales(void) { return NULL; }
+          int SDL_OpenURL(const char* url) { (void)url; return -1; }
+          int __cxa_thread_atexit_impl(void (*func)(void*), void* arg, void* dso_handle) {
+              (void)func; (void)arg; (void)dso_handle;
+              return 0;
+          }
+          void arc4random_buf(void* buf, size_t nbytes) {
+              uint8_t* p = (uint8_t*)buf;
+              static uint64_t state = 0x853c49e6748fea9bULL;
+              for (size_t i = 0; i < nbytes; i++) {
+                  state ^= state >> 12;
+                  state ^= state << 25;
+                  state ^= state >> 27;
+                  p[i] = (uint8_t)((state * 0x2545F4914F6CDD1DULL) >> 56);
+              }
+          }
+          EOF
+          clang --target=x86_64-scei-ps4 -fPIC -O2 -c /tmp/ps4_stubs.c -o /tmp/ps4_stubs.o
+          sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/libps4stubs.a /tmp/ps4_stubs.o
 
           CLANG_RES=$(clang -print-resource-dir)
           echo "CLANG_RES=$CLANG_RES" >> $GITHUB_ENV
@@ -108,7 +131,10 @@ jobs:
             "-C", "link-arg=-lkernel",
             "-C", "link-arg=-lSceVideoOut",
             "-C", "link-arg=-lScePad",
-            "-C", "link-arg=-lSceAudioOut"
+            "-C", "link-arg=-lSceAudioOut",
+            "-C", "link-arg=-lSceUserService",
+            "-C", "link-arg=-lSceNet",
+            "-C", "link-arg=-lps4stubs"
           ]
           EOF
 
