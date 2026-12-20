@@ -15,7 +15,6 @@ jobs:
           submodules: recursive
       - name: Patch dynarmic to use generic exception handler on PS4
         run: |
-          find vendor/dynarmic -name "CMakeLists.txt" -exec sed -i 's/exception_handler_posix\.cpp/exception_handler_generic.cpp/g' {} +
       - name: Install system dependencies & OpenOrbis PS4 Toolchain
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,6 +56,7 @@ jobs:
         uses: dtolnay/rust-toolchain@nightly
         with:
           components: rust-src
+          sudo sed -i "s/\*(.bss)/\*(.bss .bss.*)/g; s/\*(.data)/\*(.data .data.*)/g; s/\*(.rodata)/\*(.rodata .rodata.*)/g" /opt/OpenOrbis/PS4Toolchain/link.x
       - name: Cache Cargo builds
         uses: Swatinem/rust-cache@v2
       - name: Configure PS4 Rust target & Cargo config
@@ -112,6 +112,7 @@ jobs:
           CFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
           CXXFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -fexceptions -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
         run: |
+          sudo sed -i "s/\*(.bss)/\*(.bss .bss.*)/g; s/\*(.data)/\*(.data .data.*)/g; s/\*(.rodata)/\*(.rodata .rodata.*)/g" /opt/OpenOrbis/PS4Toolchain/link.x
           cargo build --bin touchHLE -Zjson-target-spec --no-default-features --features touchHLE_openal_soft_wrapper/static --keep-going --release --target x86_64-scei-ps4.json
       - name: Convert ELF to eboot.bin & build PS4 PKG
         env:
@@ -119,7 +120,6 @@ jobs:
         run: |
           python3 -c "import struct; b=bytearray(open(\"target/x86_64-scei-ps4/release/touchHLE\",\"rb\").read()); phoff=struct.unpack_from(\"<Q\",b,32)[0]; phent,phnum=struct.unpack_from(\"<HH\",b,54); phs=[b[phoff+i*phent:phoff+(i+1)*phent] for i in range(phnum) if struct.unpack_from(\"<I\",b,phoff+i*phent)[0]!=0x6474e551]; b[phoff:phoff+phnum*phent]=b\"\".join(phs)+b\"\x00\"*(phent*(phnum-len(phs))); struct.pack_into(\"<H\",b,56,len(phs)); open(\"target/x86_64-scei-ps4/release/touchHLE\",\"wb\").write(b)" && readelf -lW target/x86_64-scei-ps4/release/touchHLE | head -n 15; mkdir -p pkg/sce_sys
           readelf -SW target/x86_64-scei-ps4/release/touchHLE | grep -v gcc_except_table || true
-          sudo sed -i "s/\*(.bss)/\*(.bss .bss.*)/g; s/\*(.data)/\*(.data .data.*)/g; s/\*(.rodata)/\*(.rodata .rodata.*)/g" /opt/OpenOrbis/PS4Toolchain/link.x
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
             -in target/x86_64-scei-ps4/release/touchHLE \
             -out target/x86_64-scei-ps4/release/touchHLE.oelf --eboot pkg/eboot.bin \
