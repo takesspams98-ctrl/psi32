@@ -1,4 +1,4 @@
-/*
+﻿/*
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
@@ -56,7 +56,7 @@ fn get_macos_bundled_resources_path() -> Option<PathBuf> {
 pub struct ResourceFile {
     #[cfg(target_os = "android")]
     file: sdl2::rwops::RWops<'static>,
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "freebsd")] { let _ = std::fs::create_dir_all("/data/psi32"); return Cow::from(Path::new("/data/psi32")); } #[cfg(not(any(target_os = "android", target_os = "freebsd")))]
     file: std::fs::File,
 }
 impl ResourceFile {
@@ -68,7 +68,7 @@ impl ResourceFile {
             file: sdl2::rwops::RWops::from_file(path, "r")?,
 
             // On other OSes, resources are accessed as ordinary files.
-            #[cfg(not(target_os = "android"))]
+            #[cfg(target_os = "freebsd")] { let _ = std::fs::create_dir_all("/data/psi32"); return Cow::from(Path::new("/data/psi32")); } #[cfg(not(any(target_os = "android", target_os = "freebsd")))]
             file: {
                 let base_path = get_macos_bundled_resources_path();
                 // When not in a bundle, look in the current directory.
@@ -134,7 +134,7 @@ pub fn user_data_base_path() -> Cow<'static, Path> {
         }
         Cow::from(Path::new(std::ffi::CStr::from_ptr(path).to_str().unwrap()))
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "freebsd")] { let _ = std::fs::create_dir_all("/data/psi32"); return Cow::from(Path::new("/data/psi32")); } #[cfg(not(any(target_os = "android", target_os = "freebsd")))]
     {
         // When touchHLE is run from a .app bundle on macOS, the user might not
         // be able to control the current directory, so user data needs to go in
@@ -233,3 +233,4 @@ pub fn prepopulate_user_data_dir() {
         create_file(&options_help, crate::options::OPTIONS_HELP);
     }
 }
+

@@ -154,7 +154,7 @@ jobs:
           struct.pack_into("<H", b, 56, len(phs))
           open(p, "wb").write(b)
           '
-          readelf -lW target/x86_64-scei-ps4/release/touchHLE | head -n 16; mkdir -p pkg/sce_sys
+          readelf -lW target/x86_64-scei-ps4/release/touchHLE | head -n 16; mkdir -p pkg/sce_sys && cp -r touchHLE_fonts touchHLE_dylibs touchHLE_default_options.txt pkg/
           
           
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
@@ -212,6 +212,7 @@ jobs:
           files: |
             **/*.pkg
             psi32-shadps4.zip
+
 
 
 
