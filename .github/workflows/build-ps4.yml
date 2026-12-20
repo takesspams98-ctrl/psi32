@@ -120,6 +120,10 @@ jobs:
         run: |
           python3 -c "import struct; b=bytearray(open(\"target/x86_64-scei-ps4/release/touchHLE\",\"rb\").read()); phoff=struct.unpack_from(\"<Q\",b,32)[0]; phent,phnum=struct.unpack_from(\"<HH\",b,54); phs=[b[phoff+i*phent:phoff+(i+1)*phent] for i in range(phnum) if struct.unpack_from(\"<I\",b,phoff+i*phent)[0]!=0x6474e551]; b[phoff:phoff+phnum*phent]=b\"\".join(phs)+b\"\x00\"*(phent*(phnum-len(phs))); struct.pack_into(\"<H\",b,56,len(phs)); open(\"target/x86_64-scei-ps4/release/touchHLE\",\"wb\").write(b)" && readelf -lW target/x86_64-scei-ps4/release/touchHLE | head -n 15; mkdir -p pkg/sce_sys
           head -n 45 $OO_PS4_TOOLCHAIN/link.x
+          head -n 45 $OO_PS4_TOOLCHAIN/link.x
+          objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
+          objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
+          head -n 45 $OO_PS4_TOOLCHAIN/link.x
           objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
             -in target/x86_64-scei-ps4/release/touchHLE \
@@ -140,34 +144,3 @@ jobs:
           <?xml version="1.0" encoding="utf-8" standalone="yes"?>
           <psproject fmt="gp4" version="1000">
             <volume>
-              <volume_type>pkg_ps4_app</volume_type>
-              <volume_id>PS4VOLUME</volume_id>
-              <volume_ts>2026-12-20 00:00:00</volume_ts>
-              <package content_id="IV0000-PSI320001_00-PSI32HOMEBREW000" passcode="00000000000000000000000000000000" storage_type="digital50" app_type="full"/>
-              <chunk_info chunk_count="1" scenario_count="1">
-                <chunks>
-                  <chunk id="0" layer_no="0" label="Chunk #0"/>
-                </chunks>
-                <scenarios default_id="0">
-                  <scenario id="0" type="sp" initial_chunk_count="1" label="Scenario #0">0</scenario>
-                </scenarios>
-              </chunk_info>
-            </volume>
-            <files img_no="0">
-              <file targ_path="sce_sys/param.sfo" orig_path="pkg/sce_sys/param.sfo"/>
-              <file targ_path="eboot.bin" orig_path="pkg/eboot.bin"/>
-            </files>
-            <rootdir>
-              <dir targ_name="sce_sys"/>
-            </rootdir>
-          </psproject>
-          EOF
-          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core pkg_build pkg.gp4 .
-      - name: Publish PKG to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.0.1-alpha
-          name: psi32 v0.0.1-alpha (PS4)
-          prerelease: true
-          files: |
-            *.pkg
