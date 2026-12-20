@@ -48,8 +48,7 @@ jobs:
           cat << 'EOF' > /tmp/ps4_stubs.c
           #include <stddef.h>
           #include <stdint.h>
-          #include <stdlib.h>
-
+          
           void* SDL_GetPreferredLocales(void) { return NULL; }
           int SDL_OpenURL(const char* url) { (void)url; return -1; }
           int __cxa_thread_atexit_impl(void (*func)(void*), void* arg, void* dso_handle) {
@@ -67,11 +66,11 @@ jobs:
               }
           }
           EOF
-          clang --target=x86_64-scei-ps4 -fPIC -O2 -c /tmp/ps4_stubs.c -o /tmp/ps4_stubs.o
+          clang --target=x86_64-scei-ps4 -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem "$CLANG_RES/include" -fPIC -O2 -c /tmp/ps4_stubs.c -o /tmp/ps4_stubs.o
           sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/libps4stubs.a /tmp/ps4_stubs.o
 
           printf '%s\n' '#include <stddef.h>' '#include <stdint.h>' 'void* SDL_GetPreferredLocales(void){return NULL;}' 'int SDL_OpenURL(const char*u){(void)u;return -1;}' 'int __cxa_thread_atexit_impl(void(*f)(void*),void*a,void*d){(void)f;(void)a;(void)d;return 0;}' 'void arc4random_buf(void*b,size_t n){uint8_t*p=(uint8_t*)b;static uint64_t s=0x853c49e6748fea9bULL;for(size_t i=0;i<n;i++){s^=s>>12;s^=s<<25;s^=s>>27;p[i]=(uint8_t)((s*0x2545F4914F6CDD1DULL)>>56);}}' > /tmp/ps4_stubs.c
-          clang --target=x86_64-scei-ps4 -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem $CLANG_RES/include -fPIC -O2 -c /tmp/ps4_stubs.c -o /tmp/ps4_stubs.o
+          clang --target=x86_64-scei-ps4 -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem $CLANG_RES/include -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem "$CLANG_RES/include" -fPIC -O2 -c /tmp/ps4_stubs.c -o /tmp/ps4_stubs.o
           sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/libps4stubs.a /tmp/ps4_stubs.o
           CLANG_RES=$(clang -print-resource-dir)
           echo "CLANG_RES=$CLANG_RES" >> $GITHUB_ENV
@@ -213,4 +212,5 @@ jobs:
           prerelease: true
           files: |
             *.pkg
+
 
