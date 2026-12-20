@@ -201,7 +201,7 @@ jobs:
           </psproject>
           EOF
 
-          wget -q http://ubuntu.com && sudo dpkg -i libssl1.1_1.1.1f-1ubuntu2_amd64.deb && $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core pkg_build pkg.gp4 .
+          DEB=$(curl -s http://ubuntu.com | grep -oE "libssl1\.1_1\.1\.1f-1ubuntu2\.[0-9]+_amd64\.deb" | sort -V | tail -n1) && wget -q "http://ubuntu.com" && sudo dpkg -i "$DEB" && $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core pkg_build pkg.gp4 .
 
       - name: Publish PKG to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -211,6 +211,7 @@ jobs:
           prerelease: true
           files: |
             *.pkg
+
 
 
 
