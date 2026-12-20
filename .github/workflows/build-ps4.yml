@@ -127,6 +127,7 @@ jobs:
       - name: Build psi32 ELF for PS4
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
           CMAKE_TOOLCHAIN_FILE_x86_64_scei_ps4: /opt/OpenOrbis/ps4.cmake
           CC_x86_64_scei_ps4: clang
@@ -140,6 +141,7 @@ jobs:
       - name: Convert ELF to eboot.bin & build PS4 PKG
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
           python3 -c '
           import struct
@@ -209,6 +211,7 @@ jobs:
           prerelease: true
           files: |
             *.pkg
+
 
 
 
