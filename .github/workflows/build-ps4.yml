@@ -210,7 +210,9 @@ jobs:
           name: psi32 v0.0.1-alpha (PS4)
           prerelease: true
           files: |
-            *.pkg
+            **/*.pkg
+            psi32-shadps4.zip
+
 
 
 
