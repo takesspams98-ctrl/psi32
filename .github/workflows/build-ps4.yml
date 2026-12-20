@@ -132,7 +132,7 @@ jobs:
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
         run: |
-          mkdir -p pkg/sce_sys
+          python3 -c "import struct; b=bytearray(open(\"target/x86_64-scei-ps4/release/touchHLE\",\"rb\").read()); phoff=struct.unpack_from(\"<Q\",b,32)[0]; phent,phnum=struct.unpack_from(\"<HH\",b,54); phs=[b[phoff+i*phent:phoff+(i+1)*phent] for i in range(phnum) if struct.unpack_from(\"<I\",b,phoff+i*phent)[0]!=0x6474e551]; b[phoff:phoff+phnum*phent]=b\"\".join(phs)+b\"\x00\"*(phent*(phnum-len(phs))); struct.pack_into(\"<H\",b,56,len(phs)); open(\"target/x86_64-scei-ps4/release/touchHLE\",\"wb\").write(b)" && mkdir -p pkg/sce_sys
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
             -in target/x86_64-scei-ps4/release/touchHLE \
             -out target/x86_64-scei-ps4/release/touchHLE.oelf --eboot pkg/eboot.bin \
@@ -187,6 +187,7 @@ jobs:
           prerelease: true
           files: |
             *.pkg
+
 
 
 
