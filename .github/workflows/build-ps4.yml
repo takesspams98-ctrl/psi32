@@ -100,7 +100,7 @@ jobs:
           [target.x86_64-scei-ps4]
           linker = "rust-lld"
           rustflags = [
-            "-C", "link-arg=-m", "-C", "link-arg=elf_x86_64", "-C", "link-arg=-pie", "-C", "link-arg=-z", "-C", "link-arg=norelro", "-C", "link-arg=--script=/opt/OpenOrbis/PS4Toolchain/link.x", "-C", "link-arg=/opt/OpenOrbis/PS4Toolchain/lib/crt1.o",
+            "-C", "link-arg=-m", "-C", "link-arg=elf_x86_64", "-C", "link-arg=-pie", "-C", "link-arg=--eh-frame-hdr", "-C", "link-arg=-z", "-C", "link-arg=norelro", "-C", "link-arg=-z", "-C", "link-arg=execstack", "-C", "link-arg=--no-rosegment", "-C", "link-arg=-z", "-C", "link-arg=norelro", "-C", "link-arg=--script=/opt/OpenOrbis/PS4Toolchain/link.x", "-C", "link-arg=/opt/OpenOrbis/PS4Toolchain/lib/crt1.o",
             "-C", "link-arg=-L/opt/OpenOrbis/PS4Toolchain/lib",
             "-C", "link-arg=-lc",
             "-C", "link-arg=-lc++",
@@ -132,7 +132,7 @@ jobs:
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
         run: |
-          readelf -lW target/x86_64-scei-ps4/release/touchHLE; mkdir -p pkg/sce_sys
+          readelf -lW target/x86_64-scei-ps4/release/touchHLE | head -n 30; mkdir -p pkg/sce_sys
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
             -in target/x86_64-scei-ps4/release/touchHLE \
             -out target/x86_64-scei-ps4/release/touchHLE.oelf --eboot pkg/eboot.bin \
@@ -187,6 +187,7 @@ jobs:
           prerelease: true
           files: |
             *.pkg
+
 
 
 
