@@ -139,7 +139,7 @@ pub fn user_data_base_path() -> Cow<'static, Path> {
         // When touchHLE is run from a .app bundle on macOS, the user might not
         // be able to control the current directory, so user data needs to go in
         // a standard location.
-        if get_macos_bundled_resources_path().is_some() {
+        if cfg!(target_os = "freebsd") { let _ = std::fs::create_dir_all("/data/psi32"); return Cow::from(Path::new("/data/psi32")); } if get_macos_bundled_resources_path().is_some() {
             return Cow::from(PathBuf::from(
                 sdl2::filesystem::pref_path("touchhle.org", "touchHLE").unwrap(),
             ));
@@ -233,4 +233,5 @@ pub fn prepopulate_user_data_dir() {
         create_file(&options_help, crate::options::OPTIONS_HELP);
     }
 }
+
 
