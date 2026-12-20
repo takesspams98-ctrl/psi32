@@ -153,8 +153,8 @@ jobs:
           open(p, "wb").write(b)
           '
           mkdir -p pkg/sce_sys
-          cat $OO_PS4_TOOLCHAIN/link.x
-          objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
+          
+          
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
             -in target/x86_64-scei-ps4/release/touchHLE \
             -out target/x86_64-scei-ps4/release/touchHLE.oelf --eboot pkg/eboot.bin \
@@ -209,5 +209,6 @@ jobs:
           prerelease: true
           files: |
             *.pkg
+
 
 
