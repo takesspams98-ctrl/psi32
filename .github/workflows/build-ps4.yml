@@ -13,8 +13,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Patch dynarmic to use generic exception handler on PS4
+
+      - name: Patch dynarmic for PS4
         run: |
+          python3 -c '
+          p = "vendor/dynarmic/src/dynarmic/backend/exception_handler_posix.cpp"
+          s = open(p).read()
+          s = s.replace("sa.sa_sigaction = &SigHandler::SigAction;", "sa.sa_handler = (void(*)(int))&SigHandler::SigAction;")
+          s = s.replace("retry_sa->sa_sigaction(sig, info, raw_context);", "((void(*)(int,siginfo_t*,void*))retry_sa->sa_handler)(sig, info, raw_context);")
+          s = s.replace("#elif defined(__FreeBSD__)", "#elif defined(__FreeBSD__) || defined(__PS4__)")
+          open(p, "w").write(s)
+          '
+
       - name: Install system dependencies & OpenOrbis PS4 Toolchain
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -38,7 +48,16 @@ jobs:
           fi
           CLANG_RES=$(clang -print-resource-dir)
           echo "CLANG_RES=$CLANG_RES" >> $GITHUB_ENV
-          printf "%s\n" "typedef unsigned long size_t; typedef unsigned char uint8_t; typedef unsigned long long uint64_t;" "__attribute__((used, section(\".tdata\"))) __thread int ps4_tdata_anchor = 1; const char ps4_interp[] __attribute__((used, section(\".interp\"))) = \"/libexec/ld-elf.so.1\"; void _ZTHN10ALCcontext13sLocalContextE(void){} void* SDL_GetPreferredLocales(void){return ps4_tdata_anchor ? (void*)ps4_interp : 0;}" "int SDL_OpenURL(const char*u){(void)u;return -1;}" "int __cxa_thread_atexit_impl(void(*f)(void*),void*a,void*d){(void)f;(void)a;(void)d;return 0;}" "void arc4random_buf(void*b,size_t n){uint8_t*p=(uint8_t*)b;static uint64_t s=0x853c49e6748fea9bULL;for(size_t i=0;i<n;i++){s^=s>>12;s^=s<<25;s^=s>>27;p[i]=(uint8_t)((s*0x2545F4914F6CDD1DULL)>>56);}}" > /tmp/ps4_stubs.c
+          printf "%s\n" \
+            "typedef unsigned long size_t; typedef unsigned char uint8_t; typedef unsigned long long uint64_t;" \
+            "__attribute__((used, section(\".tdata\"))) __thread int ps4_tdata_anchor = 1;" \
+            "const char ps4_interp[] __attribute__((used, section(\".interp\"))) = \"/libexec/ld-elf.so.1\";" \
+            "void _ZTHN10ALCcontext13sLocalContextE(void){}" \
+            "void* SDL_GetPreferredLocales(void){return ps4_tdata_anchor ? (void*)ps4_interp : 0;}" \
+            "int SDL_OpenURL(const char*u){(void)u;return -1;}" \
+            "int __cxa_thread_atexit_impl(void(*f)(void*),void*a,void*d){(void)f;(void)a;(void)d;return 0;}" \
+            "void arc4random_buf(void*b,size_t n){uint8_t*p=(uint8_t*)b;static uint64_t s=0x853c49e6748fea9bULL;for(size_t i=0;i<n;i++){s^=s>>12;s^=s<<25;s^=s>>27;p[i]=(uint8_t)((s*0x2545F4914F6CDD1DULL)>>56);}}" \
+            > /tmp/ps4_stubs.c
           clang --target=x86_64-scei-ps4 -nostdinc -fPIC -O2 -c /tmp/ps4_stubs.c -o /tmp/ps4_stubs.o
           sudo llvm-ar rcs /opt/OpenOrbis/PS4Toolchain/lib/libps4stubs.a /tmp/ps4_stubs.o
           cat << EOF | sudo tee /opt/OpenOrbis/ps4.cmake
@@ -52,12 +71,15 @@ jobs:
           set(CMAKE_C_FLAGS_INIT "--target=x86_64-scei-ps4 -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem \${CLANG_RES}/include")
           set(CMAKE_CXX_FLAGS_INIT "--target=x86_64-scei-ps4 -fexceptions -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem \${CLANG_RES}/include")
           EOF
+
       - name: Setup Rust Nightly & rust-src
         uses: dtolnay/rust-toolchain@nightly
         with:
           components: rust-src
+
       - name: Cache Cargo builds
         uses: Swatinem/rust-cache@v2
+
       - name: Configure PS4 Rust target & Cargo config
         run: |
           mkdir -p .cargo
@@ -86,20 +108,22 @@ jobs:
           [target.x86_64-scei-ps4]
           linker = "rust-lld"
           rustflags = [
-            "-C", "link-arg=-m", "-C", "link-arg=elf_x86_64", "-C", "link-arg=-pie", "-C", "link-arg=--dynamic-linker=/libexec/ld-elf.so.1", "-C", "link-arg=--eh-frame-hdr", "-C", "link-arg=-z", "-C", "link-arg=norelro", "-C", "link-arg=-z", "-C", "link-arg=execstack", "-C", "link-arg=--no-rosegment", "-C", "link-arg=-z", "-C", "link-arg=norelro", "-C", "link-arg=--script=/opt/OpenOrbis/PS4Toolchain/link.x", "-C", "link-arg=/opt/OpenOrbis/PS4Toolchain/lib/crt1.o",
+            "-C", "link-arg=-m", "-C", "link-arg=elf_x86_64", "-C", "link-arg=-pie",
+            "-C", "link-arg=--dynamic-linker=/libexec/ld-elf.so.1",
+            "-C", "link-arg=--eh-frame-hdr",
+            "-C", "link-arg=-z", "-C", "link-arg=norelro",
+            "-C", "link-arg=-z", "-C", "link-arg=execstack",
+            "-C", "link-arg=--no-rosegment",
+            "-C", "link-arg=--script=/opt/OpenOrbis/PS4Toolchain/link.x",
+            "-C", "link-arg=/opt/OpenOrbis/PS4Toolchain/lib/crt1.o",
             "-C", "link-arg=-L/opt/OpenOrbis/PS4Toolchain/lib",
-            "-C", "link-arg=-lc",
-            "-C", "link-arg=-lc++",
-            "-C", "link-arg=-lc++abi",
-            "-C", "link-arg=-lkernel",
-            "-C", "link-arg=-lSceVideoOut",
-            "-C", "link-arg=-lScePad",
-            "-C", "link-arg=-lSceAudioOut", "-C", "link-arg=-lSceUserService", "-C", "link-arg=-lSceNet", "-C", "link-arg=-lps4stubs", "-C", "link-arg=--no-rosegment",
-            "-C", "link-arg=-lSceUserService",
-            "-C", "link-arg=-lSceNet",
-            "-C", "link-arg=-lps4stubs", "-C", "link-arg=--no-rosegment"
+            "-C", "link-arg=-lc", "-C", "link-arg=-lc++", "-C", "link-arg=-lc++abi",
+            "-C", "link-arg=-lkernel", "-C", "link-arg=-lSceVideoOut", "-C", "link-arg=-lScePad",
+            "-C", "link-arg=-lSceAudioOut", "-C", "link-arg=-lSceUserService", "-C", "link-arg=-lSceNet",
+            "-C", "link-arg=-lps4stubs"
           ]
           EOF
+
       - name: Build psi32 ELF for PS4
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
@@ -112,21 +136,30 @@ jobs:
           CXXFLAGS_x86_64_scei_ps4: "--target=x86_64-scei-ps4 -fexceptions -D__PS4__ -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE -nostdinc -nostdinc++ -isystem /opt/OpenOrbis/PS4Toolchain/include/c++/v1 -isystem /opt/OpenOrbis/PS4Toolchain/include -isystem ${{ env.CLANG_RES }}/include"
         run: |
           cargo build --bin touchHLE -Zjson-target-spec --no-default-features --features touchHLE_openal_soft_wrapper/static --keep-going --release --target x86_64-scei-ps4.json
+
       - name: Convert ELF to eboot.bin & build PS4 PKG
         env:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
         run: |
-          python3 -c "import struct; b=bytearray(open(\"target/x86_64-scei-ps4/release/touchHLE\",\"rb\").read()); phoff=struct.unpack_from(\"<Q\",b,32)[0]; phent,phnum=struct.unpack_from(\"<HH\",b,54); phs=[b[phoff+i*phent:phoff+(i+1)*phent] for i in range(phnum) if struct.unpack_from(\"<I\",b,phoff+i*phent)[0]!=0x6474e551]; b[phoff:phoff+phnum*phent]=b\"\".join(phs)+b\"\x00\"*(phent*(phnum-len(phs))); struct.pack_into(\"<H\",b,56,len(phs)); open(\"target/x86_64-scei-ps4/release/touchHLE\",\"wb\").write(b)" && readelf -lW target/x86_64-scei-ps4/release/touchHLE | head -n 15; mkdir -p pkg/sce_sys
-          head -n 45 $OO_PS4_TOOLCHAIN/link.x
-          head -n 45 $OO_PS4_TOOLCHAIN/link.x
-          objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
-          objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
-          head -n 45 $OO_PS4_TOOLCHAIN/link.x
+          python3 -c '
+          import struct
+          p = "target/x86_64-scei-ps4/release/touchHLE"
+          b = bytearray(open(p, "rb").read())
+          phoff = struct.unpack_from("<Q", b, 32)[0]
+          phent, phnum = struct.unpack_from("<HH", b, 54)
+          phs = [b[phoff+i*phent:phoff+(i+1)*phent] for i in range(phnum) if struct.unpack_from("<I", b, phoff+i*phent)[0] != 0x6474e551]
+          b[phoff:phoff+phnum*phent] = b"".join(phs) + b"\x00"*(phent*(phnum-len(phs)))
+          struct.pack_into("<H", b, 56, len(phs))
+          open(p, "wb").write(b)
+          '
+          mkdir -p pkg/sce_sys
+          cat $OO_PS4_TOOLCHAIN/link.x
           objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
             -in target/x86_64-scei-ps4/release/touchHLE \
             -out target/x86_64-scei-ps4/release/touchHLE.oelf --eboot pkg/eboot.bin \
             --paid 0x3800000000000011
+
           $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_new pkg/sce_sys/param.sfo
           $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo APP_TYPE --type Integer --maxsize 4 --value 1
           $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo APP_VER --type Utf8 --maxsize 8 --value "01.00"
@@ -138,7 +171,41 @@ jobs:
           $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo TITLE --type Utf8 --maxsize 128 --value "psi32"
           $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo TITLE_ID --type Utf8 --maxsize 12 --value "PSI320001"
           $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core sfo_setentry pkg/sce_sys/param.sfo VERSION --type Utf8 --maxsize 8 --value "01.00"
+
           cat << 'EOF' > pkg.gp4
           <?xml version="1.0" encoding="utf-8" standalone="yes"?>
           <psproject fmt="gp4" version="1000">
             <volume>
+              <volume_type>pkg_ps4_app</volume_type>
+              <volume_id>PS4VOLUME</volume_id>
+              <volume_ts>2026-12-20 00:00:00</volume_ts>
+              <package content_id="IV0000-PSI320001_00-PSI32HOMEBREW000" passcode="00000000000000000000000000000000" storage_type="digital50" app_type="full"/>
+              <chunk_info chunk_count="1" scenario_count="1">
+                <chunks>
+                  <chunk id="0" layer_no="0" label="Chunk #0"/>
+                </chunks>
+                <scenarios default_id="0">
+                  <scenario id="0" type="sp" initial_chunk_count="1" label="Scenario #0">0</scenario>
+                </scenarios>
+              </chunk_info>
+            </volume>
+            <files img_no="0">
+              <file targ_path="sce_sys/param.sfo" orig_path="pkg/sce_sys/param.sfo"/>
+              <file targ_path="eboot.bin" orig_path="pkg/eboot.bin"/>
+            </files>
+            <rootdir>
+              <dir targ_name="sce_sys"/>
+            </rootdir>
+          </psproject>
+          EOF
+
+          $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core pkg_build pkg.gp4 .
+
+      - name: Publish PKG to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.0.1-alpha
+          name: psi32 v0.0.1-alpha (PS4)
+          prerelease: true
+          files: |
+            *.pkg
