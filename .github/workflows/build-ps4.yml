@@ -201,7 +201,7 @@ jobs:
           </psproject>
           EOF
 
-          DEB=$(curl -s http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/ | grep -oE 'libssl1\.1_1\.1\.1f-1ubuntu2\.[0-9]+_amd64\.deb' | sort -V | tail -n1) && wget -q http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/$DEB && sudo dpkg -i $DEB
+          wget -q https://launchpadlibrarian.net/747308465/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb && sudo dpkg -i libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb && $OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core pkg_build pkg.gp4 . && (cd pkg && zip -r ../psi32-shadps4.zip .)
 
       - name: Publish PKG to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -212,6 +212,7 @@ jobs:
           files: |
             **/*.pkg
             psi32-shadps4.zip
+
 
 
 
