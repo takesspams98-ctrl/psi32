@@ -119,7 +119,8 @@ jobs:
           OO_PS4_TOOLCHAIN: /opt/OpenOrbis/PS4Toolchain
         run: |
           python3 -c "import struct; b=bytearray(open(\"target/x86_64-scei-ps4/release/touchHLE\",\"rb\").read()); phoff=struct.unpack_from(\"<Q\",b,32)[0]; phent,phnum=struct.unpack_from(\"<HH\",b,54); phs=[b[phoff+i*phent:phoff+(i+1)*phent] for i in range(phnum) if struct.unpack_from(\"<I\",b,phoff+i*phent)[0]!=0x6474e551]; b[phoff:phoff+phnum*phent]=b\"\".join(phs)+b\"\x00\"*(phent*(phnum-len(phs))); struct.pack_into(\"<H\",b,56,len(phs)); open(\"target/x86_64-scei-ps4/release/touchHLE\",\"wb\").write(b)" && readelf -lW target/x86_64-scei-ps4/release/touchHLE | head -n 15; mkdir -p pkg/sce_sys
-          readelf -SW target/x86_64-scei-ps4/release/touchHLE | grep -v gcc_except_table || true
+          head -n 45 $OO_PS4_TOOLCHAIN/link.x
+          objdump -d -C --start-address=0x4be8a0 --stop-address=0x4be960 $OO_PS4_TOOLCHAIN/bin/linux/create-fself
           $OO_PS4_TOOLCHAIN/bin/linux/create-fself \
             -in target/x86_64-scei-ps4/release/touchHLE \
             -out target/x86_64-scei-ps4/release/touchHLE.oelf --eboot pkg/eboot.bin \
